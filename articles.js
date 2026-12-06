@@ -437,9 +437,8 @@ function qaBlock(qa, collapsed) {
 
 function approveDialog(a) {
   const m = a.meta;
-  const input = el("input", { type: "text", autocomplete: "off", placeholder: m.id });
-  const ok = el("button", { disabled: "" }, "承認する");
-  input.addEventListener("input", () => (ok.disabled = input.value.trim() !== m.id));
+  // 2026-12-07 オーナー指示「文字を入力するのを消して」: 記事IDの入力をやめ、このダイアログのボタン1つで承認する
+  const ok = el("button", {}, "承認する");
   const d = openDialog(
     el("h2", {}, "承認の確認"),
     el("p", {}, `${a.freeOnly ? "本文" : "無料記事・有料記事の本文"}を最後まで読みましたか？ 承認後に本文が1文字でも変わると、承認は無効になります。`),
@@ -448,7 +447,6 @@ function approveDialog(a) {
     el("div", { class: "meta" }, `内容ハッシュ: ${a.hash}`),
     a.approval && !a.approvalValid && el("p", { class: "muted" }, "前回の承認から変わったところは、記事画面の「前回の承認からの変更点」で確かめられます。"),
     qaBlock(a.qa, false),
-    el("label", {}, `承認するには記事ID（${m.id}）を入力`, input),
     el("div", { class: "row" }, ok, el("button", { class: "secondary", onclick: () => d.close() }, "やめる")),
   );
   ok.addEventListener("click", async () => {
