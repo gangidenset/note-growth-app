@@ -1576,9 +1576,10 @@ export function saveAllOrder(files) {
  * アプリの版。note-growth-app に反映するたびに日付（同じ日に2回目なら末尾に -2 など）を上げ、
  * APP_CHANGES にその版で変わったことを短く書く（sw.js の CACHE の番号も上げる）
  */
-export const APP_VERSION = "2026-12-07";
+export const APP_VERSION = "2026-12-07-2";
 export const APP_CHANGES = [
   "承認がかんたんに: 承認の確認で記事IDを入力しなくてよくなった。内容を確かめて「承認する」を押すだけ",
+  "公開の記録がかんたんに: yes の入力をなくした。記事のURLを入れて「公開を記録する」を押すだけ",
 ];
 
 /**

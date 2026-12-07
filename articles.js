@@ -470,16 +470,13 @@ function approveDialog(a) {
 export function publishDialog(a) {
   const m = a.meta;
   const url = el("input", { type: "url", placeholder: "https://note.com/xxxx/n/n0123456789ab" });
-  const confirm = el("input", { type: "text", autocomplete: "off", placeholder: "yes" });
+  // 2026-12-07 オーナー指示「公開記録の yes 入力も消して」: URL を入れれば押せる
   const ok = el("button", { disabled: "" }, "公開を記録する");
-  const update = () => (ok.disabled = confirm.value.trim() !== "yes" || url.value.trim() === "");
-  url.addEventListener("input", update);
-  confirm.addEventListener("input", update);
+  url.addEventListener("input", () => (ok.disabled = url.value.trim() === ""));
   const d = openDialog(
     el("h2", {}, "公開の記録"),
     el("p", {}, a.freeOnly ? "note に投稿した記事のURLを入れてください。" : "note に投稿した有料記事のURLを入れてください。"),
     el("label", {}, a.freeOnly ? "記事のURL" : "有料記事のURL", url),
-    el("label", {}, "よろしければ yes と入力", confirm),
     el("div", { class: "row" }, ok, el("button", { class: "secondary", onclick: () => d.close() }, "やめる")),
   );
   ok.addEventListener("click", () => {
