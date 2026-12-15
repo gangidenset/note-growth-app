@@ -1692,9 +1692,9 @@ export function saveAllOrder(files) {
  * アプリの版。note-growth-app に反映するたびに日付（同じ日に2回目なら末尾に -2 など）を上げ、
  * APP_CHANGES にその版で変わったことを短く書く（sw.js の CACHE の番号も上げる）
  */
-export const APP_VERSION = "2026-12-15";
+export const APP_VERSION = "2026-12-15-2";
 export const APP_CHANGES = [
-  "メモタブ（話して書くネタ帳）: 話したいことを声やキーボードで入れると、それを芯にした記事を依頼できる。赤いラインがメモの量の目安",
+  "シンプルに: タブを「記事・メモ・実績・設定」の4つにした（上位10件・データのタブ、下書きと投稿の予定、実績の手入力をなくした。保存してあったデータは残っている）",
 ];
 
 /**

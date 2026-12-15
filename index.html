@@ -23,8 +23,6 @@
     <button data-tab="articles" id="tabbtn-articles" role="tab" aria-controls="tab-articles" aria-selected="true" class="active">記事</button>
     <button data-tab="memo" id="tabbtn-memo" role="tab" aria-controls="tab-memo" aria-selected="false" tabindex="-1">メモ</button>
     <button data-tab="performance" id="tabbtn-performance" role="tab" aria-controls="tab-performance" aria-selected="false" tabindex="-1">実績</button>
-    <button data-tab="data" id="tabbtn-data" role="tab" aria-controls="tab-data" aria-selected="false" tabindex="-1">データ</button>
-    <button data-tab="top10" id="tabbtn-top10" role="tab" aria-controls="tab-top10" aria-selected="false" tabindex="-1">上位10件</button>
     <button data-tab="settings" id="tabbtn-settings" role="tab" aria-controls="tab-settings" aria-selected="false" tabindex="-1">設定</button>
   </nav>
 
@@ -61,27 +59,6 @@
       <div id="memo-list"></div>
     </section>
     <section id="tab-performance" role="tabpanel" aria-labelledby="tabbtn-performance" hidden></section>
-    <section id="tab-data" role="tabpanel" aria-labelledby="tabbtn-data" hidden></section>
-
-    <section id="tab-top10" role="tabpanel" aria-labelledby="tabbtn-top10" hidden>
-      <h2>人気上位10件の調査依頼</h2>
-      <ol class="help">
-        <li>いちばん簡単: <strong>キーワードだけ入れて保存</strong>（URL は空でよい）。Claude Code が検索エンジンで note の記事を探す（note の人気順とは違う並びになる）</li>
-        <li>note の人気順で調べたいとき: note でキーワードを検索し、並び順を「人気」にして、上位の記事URLを上から順に1行1件で貼る（最大10件）</li>
-        <li>スマホ（Android）なら貼らなくてよい: 記事を開いて「共有」→「Note Growth」を選ぶと、下の欄に1件ずつ足される（同じ記事・note 以外の URL・11件目は、その場で知らせる）</li>
-        <li>保存すると <code>data/requests/</code> に依頼が残る。記事ページの読み取りは Claude Code（進行役）か PC で行う</li>
-      </ol>
-      <label>キーワード <input id="t10-keyword" type="text" placeholder="例: Claude Code"></label>
-      <label>記事URL（1行1件・空でもよい）<textarea id="t10-urls" rows="10" placeholder="https://note.com/xxxx/n/n0123456789ab"></textarea></label>
-      <p id="t10-draft-status" class="muted" aria-live="polite"></p>
-      <div class="row">
-        <button id="t10-save">依頼を保存</button>
-        <button id="t10-draft-save" class="secondary">途中で保存</button>
-        <button id="t10-draft-clear" class="secondary">入力を消す</button>
-      </div>
-      <p class="muted">入力はこの端末に自動で保存されます。「途中で保存」を押すと GitHub にも保存され、PC とスマホのどちらからでも続きを入力できます。</p>
-      <p class="muted">得意分野（アプリ開発・デモアプリ・将棋・スロット・テニス・Switch 2）のキーワードに限ります。</p>
-    </section>
 
     <section id="tab-settings" role="tabpanel" aria-labelledby="tabbtn-settings" hidden>
       <h2>設定</h2>

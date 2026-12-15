@@ -9,7 +9,6 @@ import { onMemoClear, onMemoFormat, onMemoInput, onMemoRequest, onMemoSave, rest
 import { fillSettings, onLogin, onLogout, onSaveSettings } from "./settings.js";
 import { readShared, savePendingShare } from "./share.js";
 import { saveSettings, state } from "./state.js";
-import { onTop10DraftClear, onTop10DraftSave, onTop10Input, restoreTop10Draft, saveTop10 } from "./top10.js";
 import { $, errorText, notice, showTab } from "./ui.js";
 
 const tabButtons = [...document.querySelectorAll(".tabs button")];
@@ -41,12 +40,6 @@ $("reload").addEventListener("click", reload);
 $("s-save").addEventListener("click", onSaveSettings);
 $("s-login").addEventListener("click", onLogin);
 $("s-logout").addEventListener("click", onLogout);
-$("t10-save").addEventListener("click", saveTop10);
-$("t10-draft-save").addEventListener("click", onTop10DraftSave);
-$("t10-draft-clear").addEventListener("click", onTop10DraftClear);
-$("t10-keyword").addEventListener("input", onTop10Input);
-$("t10-urls").addEventListener("input", onTop10Input);
-restoreTop10Draft();
 // メモタブ（A-38 話して書くネタ帳）
 $("memo-text").addEventListener("input", onMemoInput);
 $("memo-format").addEventListener("change", onMemoFormat);

@@ -1,10 +1,9 @@
 // note の「共有」から受け取る（Android の共有ターゲット）。
 // （A-27 で app.js から分けた）
-import { addTop10Url, sharedPurpose, TOP10_MAX, classifyShared, extractNoteUrl, packPendingShare, toNoteText, unpackPendingShare } from "./domain.js";
+import { sharedPurpose, classifyShared, extractNoteUrl, packPendingShare, toNoteText, unpackPendingShare } from "./domain.js";
 import { saveFreeUrl, savePublication } from "./articles.js";
 import { state } from "./state.js";
-import { saveTop10Draft } from "./top10.js";
-import { $, el, notice, openDialog, showTab } from "./ui.js";
+import { el, notice, openDialog } from "./ui.js";
 
 // ---------- note の「共有」から受け取る（Android の共有ターゲット） ----------
 
@@ -53,45 +52,21 @@ export function takePendingShare() {
 }
 
 /**
- * note の「共有」で受け取った記事を、自分の記事なら公開の記録に、ほかの人の記事なら上位10件の入力に使う（A-24）。
- * 自分の記事かどうかは、記録済みの公開URLの書き手と比べて決める。まだ分からないときは選んでもらう
+ * note の「共有」で受け取った自分の記事を、公開の記録に使う。
+ * 自分の記事かどうかは、記録済みの公開URLの書き手と比べて決める（ほかの人の記事なら知らせるだけ）
  */
 export function handleShared(shared) {
   const url = extractNoteUrl(shared);
   if (!url) {
-    return notice("共有された内容に note の記事URLが見つかりませんでした。note の記事を開いて「共有」→「Note Growth」を選んでください（公開の記録・上位10件とも、note の記事URLだけ使えます）");
+    return notice("共有された内容に note の記事URLが見つかりませんでした。note の記事を開いて「共有」→「Note Growth」を選んでください（公開の記録に使えるのは note の記事URLだけです）");
   }
   const candidates = state.snapshot.articles.filter(
     (a) => (a.meta.status === "approved" && a.approvalValid) || (a.meta.status === "published" && !a.meta.free_url && !a.freeOnly),
   );
   const purpose = sharedPurpose({ url, metas: state.snapshot.articles.map((a) => a.meta), hasCandidates: candidates.length > 0 });
-  if (purpose === "top10") return addSharedToTop10(url);
-  if (purpose === "ask") {
-    const d = openDialog(
-      el("h2", {}, "共有された記事をどうしますか？"),
-      el("div", { class: "meta" }, url),
-      el("div", { class: "row" },
-        el("button", { onclick: () => recordShared(shared, url, candidates) }, "自分の記事: 公開を記録する"),
-        el("button", { class: "secondary", onclick: () => { d.close(); addSharedToTop10(url); } }, "ほかの人の記事: 上位10件に追加"),
-        el("button", { class: "secondary", onclick: () => d.close() }, "やめる")),
-    );
-    return;
-  }
+  // ほかの人の記事は扱わない（上位10件タブは 2026-12-15 にやめた）
+  if (purpose === "top10") return notice(`自分の記事ではないようです。共有は、自分の記事の公開を記録するときだけ使えます\n${url}`);
   recordShared(shared, url, candidates);
-}
-
-/** 共有された記事（ほかの人の記事）を、上位10件の入力欄に足す。もう入っている・10件ある・note 以外は、その場で知らせる */
-function addSharedToTop10(url) {
-  showTab("top10");
-  const r = addTop10Url($("t10-urls").value, url);
-  if (r.result === "not_note") return notice("note の記事URLではないため、上位10件に追加しませんでした");
-  if (r.result === "duplicate") return notice(`この記事はもう入っています（${r.position}件目）。追加しませんでした\n${r.url}`);
-  if (r.result === "full") return notice(`上位10件はもう${TOP10_MAX}件そろっています。追加しませんでした\n${r.url}\n入れ替えるときは、下の欄で不要な行を消してから、もう一度共有してください`);
-  $("t10-urls").value = r.text;
-  saveTop10Draft();
-  const next = r.count < TOP10_MAX ? "続けて note で次の記事を開き、「共有」→「Note Growth」で追加できます" : `${TOP10_MAX}件そろいました。「依頼を保存」を押してください`;
-  const keyword = $("t10-keyword").value.trim() === "" ? "\nキーワードがまだ空です。調べたキーワードを入れてください" : "";
-  notice(`上位10件に追加しました（${r.count}/${TOP10_MAX}件）\n${r.url}\n${next}${keyword}`, true);
 }
 
 /** 共有された自分の記事の URL を、どの記事の有料／無料として記録するかを確認して記録する */
