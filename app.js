@@ -5,6 +5,7 @@ import { APP_VERSION, updateNotice } from "./domain.js";
 import { completeLogin, logout } from "./auth.js";
 import { renderArticle, renderArticles } from "./articles.js";
 import { reload } from "./load.js";
+import { onMemoClear, onMemoFormat, onMemoInput, onMemoRequest, onMemoSave, restoreMemoDraft, setupMic } from "./memo.js";
 import { fillSettings, onLogin, onLogout, onSaveSettings } from "./settings.js";
 import { readShared, savePendingShare } from "./share.js";
 import { saveSettings, state } from "./state.js";
@@ -46,6 +47,14 @@ $("t10-draft-clear").addEventListener("click", onTop10DraftClear);
 $("t10-keyword").addEventListener("input", onTop10Input);
 $("t10-urls").addEventListener("input", onTop10Input);
 restoreTop10Draft();
+// メモタブ（A-38 話して書くネタ帳）
+$("memo-text").addEventListener("input", onMemoInput);
+$("memo-format").addEventListener("change", onMemoFormat);
+$("memo-save").addEventListener("click", onMemoSave);
+$("memo-request").addEventListener("click", onMemoRequest);
+$("memo-clear").addEventListener("click", onMemoClear);
+setupMic();
+restoreMemoDraft();
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 // 古い版で保存したトークンが残っていれば消す（トークンを入力する方式はやめたため）

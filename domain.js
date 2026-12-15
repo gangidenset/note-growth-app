@@ -1383,8 +1383,124 @@ export function parseWriteRequest(text) {
     if (m && body.length === 0) head[m[1]] = m[2].trim();
     else body.push(line);
   }
-  if (head.kind !== "write" || !head.theme_id || !(head.format in WRITE_FORMATS)) return null;
-  return { theme_id: head.theme_id, theme_title: head.theme_title ?? "", format: head.format, price_jpy: /^\d+$/.test(head.price_jpy ?? "") ? Number(head.price_jpy) : null, requested_at: head.requested_at ?? "", memo: body.join("\n").trim() };
+  const fromMemo = head.mode === "memo";
+  if (head.kind !== "write" || (!head.theme_id && !fromMemo) || !(head.format in WRITE_FORMATS)) return null;
+  return {
+    theme_id: head.theme_id || null,
+    theme_title: head.theme_title ?? "",
+    format: head.format,
+    price_jpy: /^\d+$/.test(head.price_jpy ?? "") ? Number(head.price_jpy) : null,
+    requested_at: head.requested_at ?? "",
+    mode: fromMemo ? "memo" : "theme",
+    memo_files: fromMemo ? String(head.memo_files ?? "").split(/\s+/).filter(Boolean) : [],
+    memo: body.join("\n").trim(),
+  };
+}
+
+// ---------- 話して書くネタ帳（A-38） ----------
+
+/** ネタ帳のメモを置くフォルダ（data/memos/memo-<日時>.md） */
+export const MEMO_DIR = "data/memos";
+export const MEMO_FILE_NAME = /^memo-\d{14}(-\d+)?\.md$/;
+/** メモ1件の上限（文字） */
+export const MEMO_MAX = 20000;
+/** 話す速さの仮定（1分あたりの文字数）。残りの時間の目安に使う */
+export const SPEAK_CHARS_PER_MINUTE = 300;
+/**
+ * 記事の形ごとのメモの量の目安（赤いライン。仮の目安・2026-12-15）。
+ * 記事の分量（src/domain/length.ts）のおよそ4〜5割をオーナーの話で埋める想定（仮定）。使いながら見直す
+ */
+export const MEMO_TARGETS = { free_only: 800, free_and_paid: 2000, membership: 1200 };
+
+/** メモの文字数（空白・改行は数えない） */
+export function memoLength(text) {
+  return String(text ?? "").replace(/\s+/g, "").length;
+}
+
+/**
+ * メモの量の目盛り（A-38）。目盛りの全体は目安の1.5倍で、赤いラインは上から 2/3 の位置
+ * @param {{ chars: number, format: string }} input
+ * @returns {{ target: number, fill: number, line: number, enough: boolean, remainingMinutes: number, label: string }}
+ */
+export function memoGauge({ chars, format }) {
+  const target = MEMO_TARGETS[format] ?? MEMO_TARGETS.free_only;
+  const max = target * 1.5;
+  const n = Math.max(0, Number(chars) || 0);
+  const enough = n >= target;
+  const remainingMinutes = enough ? 0 : Math.max(1, Math.ceil((target - n) / SPEAK_CHARS_PER_MINUTE));
+  const fmt = (v) => v.toLocaleString("ja-JP");
+  const label = enough
+    ? `いま ${fmt(n)}字 / 目安 ${fmt(target)}字 ・ 十分です`
+    : `いま ${fmt(n)}字 / 目安 ${fmt(target)}字（あと約${remainingMinutes}分）`;
+  return { target, fill: Math.min(1, n / max), line: target / max, enough, remainingMinutes, label };
+}
+
+/**
+ * ネタ帳のメモのファイルを作る（data/memos/memo-<日時>.md）。オーナーが話した・書いた内容をそのまま残す
+ * 同じ秒にもう1件あれば（taken にある名前）、末尾に -2・-3… を付けて上書きしない
+ * @param {{ text: string, now: Date, taken?: (path: string) => boolean }} input
+ */
+export function buildMemoFile({ text, now, taken = () => false }) {
+  const body = String(text ?? "").replace(/\r\n?/g, "\n").trim();
+  if (body === "") throw new AppError(["メモが空です。話したいことを入れてください"]);
+  if (body.length > MEMO_MAX) throw new AppError([`メモが長すぎます（${body.length}文字。${MEMO_MAX.toLocaleString("ja-JP")}文字まで。2つに分けて保存してください）`]);
+  const at = toZonedIso(now);
+  const stamp = at.slice(0, 19).replace(/[-:T]/g, "");
+  let path = `${MEMO_DIR}/memo-${stamp}.md`;
+  for (let i = 2; taken(path); i++) path = `${MEMO_DIR}/memo-${stamp}-${i}.md`;
+  return { path, content: `# kind: memo\n# created_at: ${at}\n# created_by: owner (app)\n\n${body}\n` };
+}
+
+/** ネタ帳のメモを読む。形が違えば null */
+export function parseMemoFile(text) {
+  const head = {};
+  const body = [];
+  for (const line of String(text ?? "").replace(/\r\n?/g, "\n").split("\n")) {
+    const m = /^#\s*([a-z_]+):\s*(.*)$/.exec(line);
+    if (m && body.length === 0) head[m[1]] = m[2].trim();
+    else body.push(line);
+  }
+  if (head.kind !== "memo") return null;
+  return { created_at: head.created_at ?? "", text: body.join("\n").trim() };
+}
+
+/**
+ * メモを元にした執筆依頼のファイルを作る（data/requests/write-<日時>.txt、mode: memo）。テーマ選びは不要。
+ * Claude Code は、メモにあるオーナーの意見・体験・言い回しを記事の芯にして書く（docs/rules-workflow.md）
+ * @param {{ format: string, priceText?: string, memos: { path: string, text: string }[], note?: string, now: Date }} input
+ */
+export function buildMemoWriteRequest({ format, priceText = "", memos, note = "", now }) {
+  const errors = [];
+  if (!(format in WRITE_FORMATS)) errors.push("記事の形を選んでください");
+  const used = (memos ?? []).filter((m) => m && String(m.text ?? "").trim() !== "");
+  if (used.length === 0) errors.push("メモが空です。話したいことを入れるか、ネタ帳のメモを選んでください");
+  let price = null;
+  const p = String(priceText ?? "").normalize("NFKC").replace(/[,円\s]/g, "");
+  if (format === "free_and_paid" && p !== "") {
+    if (!/^\d+$/.test(p) || Number(p) < 100 || Number(p) > 50000) errors.push("価格は 100〜50,000 の整数（円）で入れてください。空欄なら担当（marketing-strategist）が決めます");
+    else price = Number(p);
+  }
+  if (errors.length > 0) throw new AppError(errors);
+  const at = toZonedIso(now);
+  const stamp = at.slice(0, 19).replace(/[-:T]/g, "");
+  const chars = used.reduce((n, m) => n + memoLength(m.text), 0);
+  const lines = [
+    "# kind: write",
+    "# mode: memo",
+    `# format: ${format}`,
+    `# price_jpy: ${format === "free_and_paid" ? price ?? "おまかせ" : "なし"}`,
+    `# memo_files: ${used.map((m) => m.path).join(" ")}`,
+    `# memo_chars: ${chars}`,
+    `# requested_at: ${at}`,
+    "# requested_by: owner (app)",
+  ];
+  const extra = String(note ?? "").replace(/\r\n?/g, "\n").trim();
+  const parts = [
+    "オーナーのメモ（話した内容）を記事の芯にする。意見・体験・言い回しはできるだけそのまま使い、メモにない体験は作らない。",
+    extra && `## 追加の要望\n${extra}`,
+    ...used.map((m) => `## メモ: ${m.path}\n${String(m.text).replace(/\r\n?/g, "\n").trim()}`),
+  ].filter(Boolean);
+  return { path: `data/requests/write-${stamp}.txt`, content: `${lines.join("\n")}\n${parts.join("\n\n")}\n` };
 }
 
 // ---------- 修正依頼（A-20） ----------
@@ -1576,10 +1692,9 @@ export function saveAllOrder(files) {
  * アプリの版。note-growth-app に反映するたびに日付（同じ日に2回目なら末尾に -2 など）を上げ、
  * APP_CHANGES にその版で変わったことを短く書く（sw.js の CACHE の番号も上げる）
  */
-export const APP_VERSION = "2026-12-07-2";
+export const APP_VERSION = "2026-12-15";
 export const APP_CHANGES = [
-  "承認がかんたんに: 承認の確認で記事IDを入力しなくてよくなった。内容を確かめて「承認する」を押すだけ",
-  "公開の記録がかんたんに: yes の入力をなくした。記事のURLを入れて「公開を記録する」を押すだけ",
+  "メモタブ（話して書くネタ帳）: 話したいことを声やキーボードで入れると、それを芯にした記事を依頼できる。赤いラインがメモの量の目安",
 ];
 
 /**

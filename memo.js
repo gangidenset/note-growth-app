@@ -1,0 +1,290 @@
+// メモタブ（A-38 話して書くネタ帳）。
+// 話した・書いた内容を端末に自動保存し、ネタ帳（data/memos/）に残す。メモを芯にした執筆依頼（data/requests/write-*.txt、mode: memo）を作る。
+// 赤いライン: 記事の形ごとのメモの量の目安。話すほど目盛りが上から埋まる
+import { buildMemoFile, buildMemoWriteRequest, listTreeDir, MEMO_DIR, MEMO_FILE_NAME, memoGauge, memoLength, parseMemoFile, parseWriteRequest, WRITE_FORMATS } from "./domain.js";
+import { reload } from "./load.js";
+import { commitChange, state } from "./state.js";
+import { $, copy, el, errorText, notice, openDialog, toast } from "./ui.js";
+
+const MEMO_DRAFT_KEY = "ngt-memo-draft";
+
+/** ネタ帳のメモ（読み込んだもの）と、この記事に使うと選んだメモ */
+let memos = [];
+const selected = new Set();
+
+// ---------- 入力中のメモ（端末に自動保存） ----------
+
+function saveDraft() {
+  try {
+    const text = $("memo-text").value;
+    const draft = { text, format: $("memo-format").value, selected: [...selected], savedAt: new Date().toISOString() };
+    if (text.trim() === "" && selected.size === 0) localStorage.removeItem(MEMO_DRAFT_KEY);
+    else localStorage.setItem(MEMO_DRAFT_KEY, JSON.stringify(draft));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function restoreMemoDraft() {
+  let draft = null;
+  try {
+    draft = JSON.parse(localStorage.getItem(MEMO_DRAFT_KEY) ?? "null");
+  } catch {
+    draft = null;
+  }
+  if (draft && typeof draft === "object") {
+    if (typeof draft.text === "string") $("memo-text").value = draft.text;
+    if (draft.format in WRITE_FORMATS) $("memo-format").value = draft.format;
+    if (Array.isArray(draft.selected)) for (const p of draft.selected) if (typeof p === "string") selected.add(p);
+  }
+  updateGauge();
+}
+
+let draftTimer;
+export function onMemoInput() {
+  updateGauge();
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDraft, 500);
+}
+
+export function onMemoFormat() {
+  updateGauge();
+  saveDraft();
+}
+
+/** 入力中のメモと、選んだネタ帳のメモを合わせた量で、目盛りと赤いラインを出す */
+function updateGauge() {
+  const picked = memos.filter((m) => selected.has(m.path));
+  const chars = memoLength($("memo-text").value) + picked.reduce((n, m) => n + memoLength(m.text), 0);
+  const g = memoGauge({ chars, format: $("memo-format").value });
+  $("memo-gauge-fill").style.height = `${(g.fill * 100).toFixed(1)}%`;
+  $("memo-gauge-line").style.top = `calc(${(g.line * 100).toFixed(1)}% - 1px)`;
+  $("memo-gauge").classList.toggle("enough", g.enough);
+  $("memo-gauge").setAttribute("aria-valuenow", String(chars));
+  $("memo-gauge").setAttribute("aria-valuemax", String(Math.round(g.target * 1.5)));
+  $("memo-gauge").setAttribute("aria-valuetext", g.label);
+  const status = $("memo-status");
+  status.textContent = `${g.label}${picked.length > 0 ? `（ネタ帳から ${picked.length}件を含む）` : ""}`;
+  status.className = g.enough ? "ok-text" : "muted";
+}
+
+function clearInput() {
+  $("memo-text").value = "";
+  selected.clear();
+  for (const c of document.querySelectorAll("#memo-list input[type=checkbox]")) c.checked = false;
+  try {
+    localStorage.removeItem(MEMO_DRAFT_KEY);
+  } catch {
+    // 保存できない環境では消すものもない
+  }
+  updateGauge();
+}
+
+export function onMemoClear() {
+  if ($("memo-text").value.trim() === "" && selected.size === 0) return;
+  if (!confirm("メモ帳の入力を消しますか？（ネタ帳に保存したメモは消えません）")) return;
+  stopMic();
+  clearInput();
+}
+
+// ---------- 音声入力（ブラウザの音声認識。対応していなければボタンを出さない） ----------
+
+const Recognition = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
+let recognition = null;
+let listening = false;
+
+function appendText(text) {
+  const t = $("memo-text");
+  const piece = text.trim();
+  if (piece === "") return;
+  const before = t.value;
+  t.value = `${before}${before === "" || before.endsWith("\n") ? "" : "\n"}${piece}`;
+  t.scrollTop = t.scrollHeight;
+  onMemoInput();
+}
+
+function setMicButton() {
+  const b = $("memo-mic");
+  b.textContent = listening ? "■ 止める" : "🎤 話す";
+  b.classList.toggle("danger", listening);
+  b.setAttribute("aria-pressed", listening ? "true" : "false");
+  $("memo-interim").hidden = !listening;
+  if (listening) $("memo-interim").textContent = "聞いています…";
+}
+
+function stopMic() {
+  listening = false;
+  recognition?.stop();
+  setMicButton();
+}
+
+export function setupMic() {
+  if (!Recognition) return; // ボタンは隠したまま（キーボードのマイクを使う）
+  $("memo-mic").hidden = false;
+  $("memo-mic").addEventListener("click", () => {
+    if (listening) return stopMic();
+    if (!recognition) {
+      recognition = new Recognition();
+      recognition.lang = "ja-JP";
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.addEventListener("result", (e) => {
+        let interim = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const r = e.results[i];
+          if (r.isFinal) appendText(r[0].transcript);
+          else interim += r[0].transcript;
+        }
+        $("memo-interim").textContent = interim || "聞いています…";
+      });
+      // 黙ると止まるブラウザがあるので、「止める」を押すまで続ける
+      recognition.addEventListener("end", () => {
+        if (!listening) return;
+        try {
+          recognition.start();
+        } catch {
+          stopMic();
+        }
+      });
+      recognition.addEventListener("error", (e) => {
+        if (e.error === "no-speech" || e.error === "aborted") return;
+        stopMic();
+        notice(e.error === "not-allowed" || e.error === "service-not-allowed"
+          ? "マイクが使えません。ブラウザの設定でマイクを許可するか、キーボードのマイクで入力してください"
+          : `音声入力が止まりました（${e.error}）。もう一度「🎤 話す」を押すか、キーボードのマイクで入力してください`);
+      });
+    }
+    try {
+      recognition.start();
+      listening = true;
+    } catch {
+      listening = false;
+    }
+    setMicButton();
+  });
+}
+
+// ---------- ネタ帳（data/memos/） ----------
+
+const dateLabel = (iso) => (iso ? iso.slice(0, 16).replace("T", " ") : "");
+
+/** 読み込んだ内容から、ネタ帳の一覧を作る。どの執筆依頼に使ったかは、依頼の memo_files でたどる */
+export async function renderMemos(tree) {
+  const files = listTreeDir(tree, MEMO_DIR).filter((e) => e.type === "file" && MEMO_FILE_NAME.test(e.name));
+  const writes = listTreeDir(tree, "data/requests").filter((e) => e.type === "file" && /^write-\d+\.txt$/.test(e.name));
+  const [texts, reqTexts] = await Promise.all([
+    Promise.all(files.map((f) => state.gh.treeText(tree, `${MEMO_DIR}/${f.name}`).catch(() => null))),
+    Promise.all(writes.map((f) => state.gh.treeText(tree, `data/requests/${f.name}`).catch(() => null))),
+  ]);
+  const usedBy = new Map();
+  writes.forEach((f, i) => {
+    for (const p of parseWriteRequest(reqTexts[i] ?? "")?.memo_files ?? []) if (!usedBy.has(p)) usedBy.set(p, f.name);
+  });
+  memos = files
+    .map((f, i) => ({ path: `${MEMO_DIR}/${f.name}`, ...(parseMemoFile(texts[i] ?? "") ?? { created_at: "", text: texts[i] ?? "" }), usedBy: usedBy.get(`${MEMO_DIR}/${f.name}`) ?? null }))
+    .sort((a, b) => b.path.localeCompare(a.path));
+  for (const p of [...selected]) if (!memos.some((m) => m.path === p)) selected.delete(p);
+
+  const unused = memos.filter((m) => !m.usedBy).length;
+  $("memo-list").replaceChildren(
+    el("h2", {}, `ネタ帳（${memos.length}件${unused > 0 ? `・まだ記事にしていない ${unused}件` : ""}）`),
+    memos.length === 0
+      ? el("p", { class: "muted" }, "まだありません。上のメモ帳に入れて「ネタ帳に保存」を押すと、ここに残ります。")
+      : el("p", { class: "muted" }, "記事に使いたいメモに印を付けると、メモ帳の入力と合わせて1本の記事を依頼できます。"),
+    ...memos.map(memoCard),
+  );
+  updateGauge();
+}
+
+function memoCard(m) {
+  const box = el("input", { type: "checkbox" });
+  box.checked = selected.has(m.path);
+  box.addEventListener("change", () => {
+    if (box.checked) selected.add(m.path);
+    else selected.delete(m.path);
+    updateGauge();
+    saveDraft();
+  });
+  const text = m.text ?? "";
+  const short = text.length > 120;
+  return el("div", { class: "card memo-card" },
+    el("div", { class: "row-between" },
+      el("label", { class: "check" }, box, "この記事に使う"),
+      el("span", { class: `badge ${m.usedBy ? "published" : "awaiting_approval"}` }, m.usedBy ? "依頼済み" : "まだ")),
+    el("div", { class: "meta" }, `${dateLabel(m.created_at)} ・ ${memoLength(text).toLocaleString("ja-JP")}字${m.usedBy ? ` ・ 依頼: ${m.usedBy}` : ""}`),
+    short
+      ? el("details", {}, el("summary", { class: "preview" }, `${text.slice(0, 120)}…`), el("p", { class: "preview" }, text))
+      : el("p", { class: "preview" }, text),
+  );
+}
+
+// ---------- 保存と依頼 ----------
+
+export async function onMemoSave() {
+  const ok = saveDraft();
+  if (!state.gh || !state.snapshot) {
+    toast(ok ? "この端末に保存しました（ログインするとネタ帳に残せます）" : "保存できませんでした");
+    return;
+  }
+  try {
+    const file = buildMemoFile({ text: $("memo-text").value, now: new Date(), taken: (p) => state.snapshot.tree.has(p) });
+    stopMic();
+    await commitChange({ message: "ネタ帳にメモを保存（アプリ）", watch: [], build: async () => ({ files: [file] }) });
+    $("memo-text").value = "";
+    saveDraft();
+    updateGauge();
+    toast("ネタ帳に保存しました");
+    await reload();
+  } catch (e) {
+    notice(`保存できませんでした（この端末には残っています）:\n${errorText(e)}`);
+  }
+}
+
+export function onMemoRequest() {
+  if (!state.gh || !state.snapshot) return notice("先に「設定」で接続してください");
+  const format = $("memo-format").value;
+  const current = $("memo-text").value.trim();
+  const picked = memos.filter((m) => selected.has(m.path));
+  if (current === "" && picked.length === 0) return notice("メモが空です。話したいことを入れるか、ネタ帳のメモに印を付けてください");
+  const chars = memoLength(current) + picked.reduce((n, m) => n + memoLength(m.text), 0);
+  const g = memoGauge({ chars, format });
+  const price = el("input", { type: "text", inputmode: "numeric", autocomplete: "off", placeholder: "空欄なら担当が決める" });
+  const extra = el("textarea", { rows: "3", placeholder: "例: タイトルに「失敗」を入れたい。図は少なめ" });
+  const ok = el("button", {}, "依頼を保存");
+  const d = openDialog(
+    el("h2", {}, "メモで記事を依頼"),
+    el("div", { class: "big" }, WRITE_FORMATS[format]),
+    el("p", { class: g.enough ? "muted" : "warn" }, g.enough ? g.label : `${g.label}。少なくても依頼できます（記事は短めになるか、足りない体験を1回だけ質問します）`),
+    el("p", { class: "muted" }, `使うメモ: ${[current && "メモ帳の入力（ネタ帳にも保存します）", picked.length > 0 && `ネタ帳 ${picked.length}件`].filter(Boolean).join("・")}`),
+    format === "free_and_paid" && el("label", {}, "有料記事の価格（円）", price),
+    el("label", {}, "追加の要望（任意）", extra),
+    el("div", { class: "row" }, ok, el("button", { class: "secondary", onclick: () => d.close() }, "やめる")),
+  );
+  ok.addEventListener("click", async () => {
+    ok.disabled = true;
+    try {
+      const now = new Date();
+      const memoFile = current ? buildMemoFile({ text: current, now, taken: (p) => state.snapshot.tree.has(p) }) : null;
+      const used = [...picked.map((m) => ({ path: m.path, text: m.text })), ...(memoFile ? [{ path: memoFile.path, text: current }] : [])];
+      const req = buildMemoWriteRequest({ format, priceText: price.value, memos: used, note: extra.value, now });
+      stopMic();
+      await commitChange({ message: `執筆依頼: メモから（${WRITE_FORMATS[format]}、アプリ）`, watch: [], build: async () => ({ files: [memoFile, req].filter(Boolean) }) });
+      clearInput();
+      const ask = `${req.path} の依頼を実行して`;
+      openDialog(
+        el("h2", {}, "依頼を保存しました"),
+        el("p", {}, "Claude Code に、次の文を送ってください。"),
+        el("pre", { class: "body" }, ask),
+        el("div", { class: "row" },
+          el("button", { onclick: () => copy(ask, "依頼文") }, "依頼文をコピー"),
+          el("button", { class: "secondary", onclick: () => $("dialog").close() }, "閉じる")),
+      );
+      reload();
+    } catch (e) {
+      ok.disabled = false;
+      notice(`保存できませんでした:\n${errorText(e)}`);
+      d.close();
+    }
+  });
+}

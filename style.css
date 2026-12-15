@@ -83,7 +83,7 @@ button.chip.active { background: var(--accent); color: var(--accent-text); borde
 .notice { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; white-space: pre-wrap; }
 .notice.ok { background: transparent; border: 1px solid var(--ok); color: var(--ok); }
 label { display: block; margin: 12px 0; font-size: 0.9rem; color: var(--muted); }
-input, textarea {
+input, textarea, select {
   display: block; width: 100%; margin-top: 4px; padding: 10px; font-size: 1rem;
   border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text);
 }
@@ -193,3 +193,24 @@ ol.flow li { margin: 4px 0; }
 ol.flow ul.plain li { font-size: 0.85rem; }
 .card[id^="gap-"] { scroll-margin-top: 4rem; }
 .warn-text { color: var(--warn); }
+
+/* 話して書くネタ帳（A-38）: メモ帳の横に、上から埋まっていく目盛りと赤いライン */
+.memo-pad { display: flex; gap: 8px; align-items: stretch; margin: 8px 0; }
+.memo-pad textarea {
+  flex: 1; min-width: 0; margin: 0;
+  font-family: inherit; font-size: 1rem; line-height: 1.8;
+}
+.gauge {
+  position: relative; flex: 0 0 22px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--card); overflow: visible;
+}
+.gauge-fill {
+  position: absolute; top: 0; left: 0; right: 0; height: 0;
+  background: var(--warn); border-radius: 7px 7px 0 0; opacity: 0.75; transition: height 0.3s;
+}
+.gauge.enough .gauge-fill { background: var(--ok); }
+.gauge-line { position: absolute; left: -5px; right: -5px; height: 3px; background: #e0352b; border-radius: 2px; }
+.memo-card .preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+.memo-card label.check { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+.memo-card label.check input { width: auto; margin: 0; }
+.ok-text { color: var(--ok); font-weight: 600; }

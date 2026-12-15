@@ -21,6 +21,7 @@
 
   <nav class="tabs" role="tablist" aria-label="画面の切り替え">
     <button data-tab="articles" id="tabbtn-articles" role="tab" aria-controls="tab-articles" aria-selected="true" class="active">記事</button>
+    <button data-tab="memo" id="tabbtn-memo" role="tab" aria-controls="tab-memo" aria-selected="false" tabindex="-1">メモ</button>
     <button data-tab="performance" id="tabbtn-performance" role="tab" aria-controls="tab-performance" aria-selected="false" tabindex="-1">実績</button>
     <button data-tab="data" id="tabbtn-data" role="tab" aria-controls="tab-data" aria-selected="false" tabindex="-1">データ</button>
     <button data-tab="top10" id="tabbtn-top10" role="tab" aria-controls="tab-top10" aria-selected="false" tabindex="-1">上位10件</button>
@@ -31,6 +32,34 @@
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 
     <section id="tab-articles" role="tabpanel" aria-labelledby="tabbtn-articles"></section>
+    <section id="tab-memo" role="tabpanel" aria-labelledby="tabbtn-memo" hidden>
+      <h2>話して書くネタ帳</h2>
+      <p class="muted">話したいこと・自分の意見・体験を、思いつくまま入れてください。キーボードのマイクか「🎤 話す」で、話すだけで入ります。記事はこのメモを芯にして書きます（メモにない体験は書きません）。</p>
+      <label>記事の形（赤いラインの位置が変わります）
+        <select id="memo-format">
+          <option value="free_only">無料記事だけ</option>
+          <option value="free_and_paid">無料記事＋有料記事</option>
+          <option value="membership">メンバーシップ限定</option>
+        </select>
+      </label>
+      <div class="memo-pad">
+        <textarea id="memo-text" rows="14" aria-label="メモ" aria-describedby="memo-status" placeholder="例: 最近いちばん困ったのは…／これは声を大にして言いたい…／みんなはこう言うけど、自分はこう思う…"></textarea>
+        <div class="gauge" id="memo-gauge" role="meter" aria-label="メモの量" aria-valuemin="0">
+          <div class="gauge-fill" id="memo-gauge-fill"></div>
+          <div class="gauge-line" id="memo-gauge-line" title="目安"></div>
+        </div>
+      </div>
+      <p id="memo-interim" class="muted" aria-live="polite" hidden></p>
+      <p id="memo-status" class="muted" aria-live="polite"></p>
+      <div class="row">
+        <button id="memo-mic" class="secondary" hidden>🎤 話す</button>
+        <button id="memo-request">このメモで記事を依頼</button>
+        <button id="memo-save" class="secondary">ネタ帳に保存</button>
+        <button id="memo-clear" class="secondary">入力を消す</button>
+      </div>
+      <p class="muted">入力はこの端末に自動で保存されます。「ネタ帳に保存」で GitHub に残り、あとで別のメモと合わせて記事にできます。「🎤 話す」は、ブラウザの音声入力（Chrome では Google の音声認識）を使います。</p>
+      <div id="memo-list"></div>
+    </section>
     <section id="tab-performance" role="tabpanel" aria-labelledby="tabbtn-performance" hidden></section>
     <section id="tab-data" role="tabpanel" aria-labelledby="tabbtn-data" hidden></section>
 
