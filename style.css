@@ -216,3 +216,5 @@ ol.flow ul.plain li { font-size: 0.85rem; }
 .memo-editing { border: 2px solid var(--accent, #2f6fde); border-radius: 8px; padding: 8px 10px; margin: 8px 0; background: var(--card); }
 .memo-editing p { margin: 4px 0 0; }
 .ok-text { color: var(--ok); font-weight: 600; }
+.memo-done { margin-top: 12px; }
+.memo-done > summary { font-weight: 600; cursor: pointer; padding: 6px 0; }

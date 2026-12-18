@@ -1397,6 +1397,32 @@ export function parseWriteRequest(text) {
   };
 }
 
+/**
+ * ネタ帳のメモが、どの執筆依頼・記事に使われたか（A-41）。
+ * 依頼は memo_files でメモと結び、記事は meta.json の history の reason に書かれた依頼ファイル名で結ぶ（requests:pending と同じ）。
+ * 使った記事のどれかが公開済み（published）なら done（使い終わったメモ）
+ * @param {{ requests: { name: string, memo_files: string[] }[], metas: any[] }} input
+ * @returns {Map<string, { requests: string[], article: { id: string, title: string, status: string } | null, done: boolean }>}
+ */
+export function memoUsage({ requests, metas }) {
+  const articleOf = (name) => {
+    const m = (metas ?? []).find((x) => (x?.history ?? []).some((h) => String(h?.reason ?? "").includes(name)));
+    return m ? { id: m.id, title: m.title ?? m.id, status: m.status } : null;
+  };
+  const out = new Map();
+  for (const r of [...(requests ?? [])].sort((a, b) => a.name.localeCompare(b.name))) {
+    const article = articleOf(r.name);
+    for (const p of r.memo_files ?? []) {
+      const u = out.get(p) ?? { requests: [], article: null, done: false };
+      u.requests.push(r.name);
+      if (article && (!u.article || (article.status === "published" && u.article.status !== "published"))) u.article = article;
+      u.done = u.article?.status === "published";
+      out.set(p, u);
+    }
+  }
+  return out;
+}
+
 // ---------- 話して書くネタ帳（A-38） ----------
 
 /** ネタ帳のメモを置くフォルダ（data/memos/memo-<日時>.md） */
@@ -1711,9 +1737,9 @@ export function saveAllOrder(files) {
  * アプリの版。note-growth-app に反映するたびに日付（同じ日に2回目なら末尾に -2 など）を上げ、
  * APP_CHANGES にその版で変わったことを短く書く（sw.js の CACHE の番号も上げる）
  */
-export const APP_VERSION = "2026-12-18-2";
+export const APP_VERSION = "2026-12-18-3";
 export const APP_CHANGES = [
-  "メモタブ: ネタ帳のメモの「書き直す」を押すと、上のメモ帳に中身が出て、そのまま直せるようにした（入力中の内容があれば確かめてから置き換える。「書き直しを保存」で同じメモに上書き）",
+  "メモタブ: 投稿済みの記事に使ったネタ帳のメモは、一覧の下の「使い終わったメモ」にまとめて畳むようにした（消さない。開くと見られる）",
 ];
 
 /**

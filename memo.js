@@ -2,7 +2,7 @@
 // 話した・書いた内容を端末に自動保存し、ネタ帳（data/memos/）に残す。メモを芯にした執筆依頼（data/requests/write-*.txt、mode: memo）を作る。
 // 赤いライン: 記事の形ごとのメモの量の目安。話すほど目盛りが上から埋まる
 // ネタ帳のメモは、カードの「書き直す」で上のメモ帳に出して直し、「書き直しを保存」で同じファイルに保存する（A-40）
-import { buildMemoFile, buildMemoWriteRequest, editMemoFile, listTreeDir, MEMO_DIR, MEMO_FILE_NAME, memoGauge, memoLength, parseMemoFile, parseWriteRequest, WRITE_FORMATS } from "./domain.js";
+import { buildMemoFile, buildMemoWriteRequest, editMemoFile, listTreeDir, MEMO_DIR, MEMO_FILE_NAME, memoGauge, memoLength, memoUsage, parseMemoFile, parseWriteRequest, WRITE_FORMATS } from "./domain.js";
 import { reload } from "./load.js";
 import { commitChange, state } from "./state.js";
 import { $, copy, el, errorText, notice, openDialog, toast } from "./ui.js";
@@ -238,12 +238,15 @@ export async function renderMemos(tree) {
     Promise.all(files.map((f) => state.gh.treeText(tree, `${MEMO_DIR}/${f.name}`).catch(() => null))),
     Promise.all(writes.map((f) => state.gh.treeText(tree, `data/requests/${f.name}`).catch(() => null))),
   ]);
-  const usedBy = new Map();
-  writes.forEach((f, i) => {
-    for (const p of parseWriteRequest(reqTexts[i] ?? "")?.memo_files ?? []) if (!usedBy.has(p)) usedBy.set(p, f.name);
+  const usage = memoUsage({
+    requests: writes.map((f, i) => ({ name: f.name, memo_files: parseWriteRequest(reqTexts[i] ?? "")?.memo_files ?? [] })),
+    metas: (state.snapshot?.articles ?? []).map((a) => a.meta),
   });
   memos = files
-    .map((f, i) => ({ path: `${MEMO_DIR}/${f.name}`, raw: texts[i], ...(parseMemoFile(texts[i] ?? "") ?? { created_at: "", text: texts[i] ?? "" }), usedBy: usedBy.get(`${MEMO_DIR}/${f.name}`) ?? null }))
+    .map((f, i) => {
+      const u = usage.get(`${MEMO_DIR}/${f.name}`);
+      return { path: `${MEMO_DIR}/${f.name}`, raw: texts[i], ...(parseMemoFile(texts[i] ?? "") ?? { created_at: "", text: texts[i] ?? "" }), usedBy: u?.requests[0] ?? null, article: u?.article ?? null, done: u?.done ?? false };
+    })
     .sort((a, b) => b.path.localeCompare(a.path));
   for (const p of [...selected]) if (!memos.some((m) => m.path === p)) selected.delete(p);
   // 書き直し中のメモは、読み込み直した中身（raw）に入れ替える。消えていたら書き直しをやめる（入力は残す）
@@ -262,8 +265,18 @@ function renderList() {
     memos.length === 0
       ? el("p", { class: "muted" }, "まだありません。上のメモ帳に入れて「ネタ帳に保存」を押すと、ここに残ります。")
       : el("p", { class: "muted" }, "記事に使いたいメモに印を付けると、メモ帳の入力と合わせて1本の記事を依頼できます。"),
-    ...memos.map(memoCard),
+    ...memos.filter((m) => !m.done).map(memoCard),
+    ...doneSection(memos.filter((m) => m.done)),
   );
+}
+
+/** 投稿済みの記事に使ったメモは、一覧の下に畳んでまとめる（消さない。A-41） */
+function doneSection(done) {
+  if (done.length === 0) return [];
+  const open = done.some((m) => selected.has(m.path) || editing?.path === m.path);
+  return [el("details", { class: "memo-done", ...(open ? { open: "" } : {}) },
+    el("summary", {}, `使い終わったメモ（投稿済み ${done.length}件）`),
+    ...done.map(memoCard))];
 }
 
 function memoCard(m) {
@@ -280,8 +293,8 @@ function memoCard(m) {
   return el("div", { class: "card memo-card" },
     el("div", { class: "row-between" },
       el("label", { class: "check" }, box, "この記事に使う"),
-      el("span", { class: `badge ${m.usedBy ? "published" : "awaiting_approval"}` }, m.usedBy ? "依頼済み" : "まだ")),
-    el("div", { class: "meta" }, `${dateLabel(m.created_at)}${m.updated_at ? `（${dateLabel(m.updated_at)} に書き直し）` : ""} ・ ${memoLength(text).toLocaleString("ja-JP")}字${m.usedBy ? ` ・ 依頼: ${m.usedBy}` : ""}`),
+      el("span", { class: `badge ${m.usedBy ? "published" : "awaiting_approval"}` }, m.done ? "投稿済み" : m.usedBy ? "依頼済み" : "まだ")),
+    el("div", { class: "meta" }, `${dateLabel(m.created_at)}${m.updated_at ? `（${dateLabel(m.updated_at)} に書き直し）` : ""} ・ ${memoLength(text).toLocaleString("ja-JP")}字${m.usedBy ? ` ・ 依頼: ${m.usedBy}` : ""}${m.done && m.article ? ` ・ 記事: ${m.article.title}` : ""}`),
     short
       ? el("details", {}, el("summary", { class: "preview" }, `${text.slice(0, 120)}…`), el("p", { class: "preview" }, text))
       : el("p", { class: "preview" }, text),
