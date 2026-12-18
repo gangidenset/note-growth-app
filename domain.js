@@ -1711,9 +1711,9 @@ export function saveAllOrder(files) {
  * アプリの版。note-growth-app に反映するたびに日付（同じ日に2回目なら末尾に -2 など）を上げ、
  * APP_CHANGES にその版で変わったことを短く書く（sw.js の CACHE の番号も上げる）
  */
-export const APP_VERSION = "2026-12-18";
+export const APP_VERSION = "2026-12-18-2";
 export const APP_CHANGES = [
-  "メモタブ: ネタ帳のメモを「書き直す」で直せるようにした（作った日時はそのまま、書き直した日時が付く）",
+  "メモタブ: ネタ帳のメモの「書き直す」を押すと、上のメモ帳に中身が出て、そのまま直せるようにした（入力中の内容があれば確かめてから置き換える。「書き直しを保存」で同じメモに上書き）",
 ];
 
 /**
