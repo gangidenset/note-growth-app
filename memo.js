@@ -300,11 +300,29 @@ function memoCard(m) {
       : el("p", { class: "preview" }, text),
     el("div", { class: "row" }, editing?.path === m.path
       ? el("span", { class: "badge" }, "上のメモ帳で書き直し中")
-      : el("button", { class: "secondary memo-edit", onclick: () => startEdit(m) }, "書き直す")),
+      : [el("button", { class: "secondary memo-edit", onclick: () => startEdit(m) }, "書き直す"),
+        el("button", { class: "danger memo-delete", onclick: () => deleteMemo(m) }, "削除")]),
   );
 }
 
 // ---------- 保存と依頼 ----------
+
+/** ネタ帳のメモを消す（A-42）。出した依頼には本文が入っているので、記事づくりには影響しない */
+async function deleteMemo(m) {
+  if (!state.gh || !state.snapshot) return notice("先に「設定」で接続してください");
+  const head = `${dateLabel(m.created_at)} のメモ（${memoLength(m.text ?? "").toLocaleString("ja-JP")}字）を削除しますか？`;
+  const used = m.usedBy ? `\nこのメモは依頼済みです（${m.usedBy}）。依頼と記事はそのまま残ります。` : "";
+  if (!confirm(`${head}${used}\nネタ帳からは消えます（GitHub の履歴には残ります）。`)) return;
+  try {
+    await commitChange({ message: "ネタ帳のメモを削除（アプリ）", watch: [m.path], build: async () => ({ files: [{ path: m.path, delete: true }] }) });
+    selected.delete(m.path);
+    saveDraft();
+    toast("メモを削除しました");
+    await reload();
+  } catch (e) {
+    notice(`削除できませんでした:\n${errorText(e)}`);
+  }
+}
 
 export async function onMemoSave() {
   const ok = saveDraft();

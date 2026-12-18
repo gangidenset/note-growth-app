@@ -1737,9 +1737,9 @@ export function saveAllOrder(files) {
  * アプリの版。note-growth-app に反映するたびに日付（同じ日に2回目なら末尾に -2 など）を上げ、
  * APP_CHANGES にその版で変わったことを短く書く（sw.js の CACHE の番号も上げる）
  */
-export const APP_VERSION = "2026-12-18-3";
+export const APP_VERSION = "2026-12-18-4";
 export const APP_CHANGES = [
-  "メモタブ: 投稿済みの記事に使ったネタ帳のメモは、一覧の下の「使い終わったメモ」にまとめて畳むようにした（消さない。開くと見られる）",
+  "メモタブ: ネタ帳のメモに「削除」ボタンを付けた（確かめてから消す。依頼済みのメモを消しても、出した依頼と記事はそのまま）",
 ];
 
 /**

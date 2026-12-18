@@ -170,7 +170,8 @@ export class GitHubRepo {
       method: "POST",
       body: JSON.stringify({
         base_tree: parent.tree.sha,
-        tree: files.map((f) => ({ path: f.path, mode: "100644", type: "blob", content: f.content })),
+        // delete: true のファイルは消す（sha: null。GitHub の履歴には残る）
+        tree: files.map((f) => (f.delete ? { path: f.path, mode: "100644", type: "blob", sha: null } : { path: f.path, mode: "100644", type: "blob", content: f.content })),
       }),
     });
     const commit = await this.api("/git/commits", {
