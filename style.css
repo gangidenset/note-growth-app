@@ -213,4 +213,6 @@ ol.flow ul.plain li { font-size: 0.85rem; }
 .memo-card .preview { white-space: pre-wrap; overflow-wrap: anywhere; }
 .memo-card label.check { display: flex; gap: 8px; align-items: center; font-weight: 600; }
 .memo-card label.check input { width: auto; margin: 0; }
+.memo-edit-text { font-family: inherit; font-size: 1rem; line-height: 1.8; white-space: pre-wrap; }
+.memo-edit-err { white-space: pre-wrap; }
 .ok-text { color: var(--ok); font-weight: 600; }

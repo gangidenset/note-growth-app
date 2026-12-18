@@ -1,7 +1,8 @@
 // メモタブ（A-38 話して書くネタ帳）。
 // 話した・書いた内容を端末に自動保存し、ネタ帳（data/memos/）に残す。メモを芯にした執筆依頼（data/requests/write-*.txt、mode: memo）を作る。
 // 赤いライン: 記事の形ごとのメモの量の目安。話すほど目盛りが上から埋まる
-import { buildMemoFile, buildMemoWriteRequest, listTreeDir, MEMO_DIR, MEMO_FILE_NAME, memoGauge, memoLength, parseMemoFile, parseWriteRequest, WRITE_FORMATS } from "./domain.js";
+// ネタ帳のメモは、カードの「書き直す」で中身を直せる（A-40）
+import { buildMemoFile, buildMemoWriteRequest, editMemoFile, listTreeDir, MEMO_DIR, MEMO_FILE_NAME, memoGauge, memoLength, parseMemoFile, parseWriteRequest, WRITE_FORMATS } from "./domain.js";
 import { reload } from "./load.js";
 import { commitChange, state } from "./state.js";
 import { $, copy, el, errorText, notice, openDialog, toast } from "./ui.js";
@@ -182,7 +183,7 @@ export async function renderMemos(tree) {
     for (const p of parseWriteRequest(reqTexts[i] ?? "")?.memo_files ?? []) if (!usedBy.has(p)) usedBy.set(p, f.name);
   });
   memos = files
-    .map((f, i) => ({ path: `${MEMO_DIR}/${f.name}`, ...(parseMemoFile(texts[i] ?? "") ?? { created_at: "", text: texts[i] ?? "" }), usedBy: usedBy.get(`${MEMO_DIR}/${f.name}`) ?? null }))
+    .map((f, i) => ({ path: `${MEMO_DIR}/${f.name}`, raw: texts[i], ...(parseMemoFile(texts[i] ?? "") ?? { created_at: "", text: texts[i] ?? "" }), usedBy: usedBy.get(`${MEMO_DIR}/${f.name}`) ?? null }))
     .sort((a, b) => b.path.localeCompare(a.path));
   for (const p of [...selected]) if (!memos.some((m) => m.path === p)) selected.delete(p);
 
@@ -212,11 +213,52 @@ function memoCard(m) {
     el("div", { class: "row-between" },
       el("label", { class: "check" }, box, "この記事に使う"),
       el("span", { class: `badge ${m.usedBy ? "published" : "awaiting_approval"}` }, m.usedBy ? "依頼済み" : "まだ")),
-    el("div", { class: "meta" }, `${dateLabel(m.created_at)} ・ ${memoLength(text).toLocaleString("ja-JP")}字${m.usedBy ? ` ・ 依頼: ${m.usedBy}` : ""}`),
+    el("div", { class: "meta" }, `${dateLabel(m.created_at)}${m.updated_at ? `（${dateLabel(m.updated_at)} に書き直し）` : ""} ・ ${memoLength(text).toLocaleString("ja-JP")}字${m.usedBy ? ` ・ 依頼: ${m.usedBy}` : ""}`),
     short
       ? el("details", {}, el("summary", { class: "preview" }, `${text.slice(0, 120)}…`), el("p", { class: "preview" }, text))
       : el("p", { class: "preview" }, text),
+    el("div", { class: "row" }, el("button", { class: "secondary memo-edit", onclick: () => openMemoEdit(m) }, "書き直す")),
   );
+}
+
+/** ネタ帳のメモを書き直す（A-40）。ファイル名と作った日時はそのまま。読み込んだ後に GitHub 側で変わっていたら上書きしない */
+function openMemoEdit(m) {
+  if (!state.gh || !state.snapshot) return notice("先に「設定」で接続してください");
+  if (typeof m.raw !== "string" || !parseMemoFile(m.raw)) return notice("このメモは形が違うため、アプリでは書き直せません");
+  const area = el("textarea", { rows: "12", class: "memo-edit-text" });
+  area.value = m.text ?? "";
+  const count = el("p", { class: "muted" });
+  const showCount = () => { count.textContent = `${memoLength(area.value).toLocaleString("ja-JP")}字`; };
+  area.addEventListener("input", showCount);
+  showCount();
+  const ok = el("button", {}, "保存");
+  const err = el("p", { class: "warn memo-edit-err", role: "alert" });
+  err.hidden = true;
+  const d = openDialog(
+    el("h2", {}, "ネタ帳のメモを書き直す"),
+    el("div", { class: "meta" }, `${dateLabel(m.created_at)} のメモ`),
+    m.usedBy && el("p", { class: "warn" }, `このメモは依頼済みです（${m.usedBy}）。書き直しても、出した依頼の中身は変わりません。`),
+    area,
+    count,
+    err,
+    el("div", { class: "row" }, ok, el("button", { class: "secondary", onclick: () => d.close() }, "やめる")),
+  );
+  area.focus();
+  ok.addEventListener("click", async () => {
+    if (area.value.replace(/\r\n?/g, "\n").trim() === (m.text ?? "")) return d.close();
+    ok.disabled = true;
+    try {
+      const content = editMemoFile({ original: m.raw, text: area.value, now: new Date() });
+      await commitChange({ message: "ネタ帳のメモを書き直し（アプリ）", watch: [m.path], build: async () => ({ files: [{ path: m.path, content }] }) });
+      d.close();
+      toast("メモを書き直しました");
+      await reload();
+    } catch (e) {
+      ok.disabled = false;
+      err.textContent = `保存できませんでした（ダイアログの入力は残っています）:\n${errorText(e)}`;
+      err.hidden = false;
+    }
+  });
 }
 
 // ---------- 保存と依頼 ----------

@@ -1451,6 +1451,25 @@ export function buildMemoFile({ text, now, taken = () => false }) {
   return { path, content: `# kind: memo\n# created_at: ${at}\n# created_by: owner (app)\n\n${body}\n` };
 }
 
+/**
+ * ネタ帳のメモを書き直す（A-40）。ファイル名と作った日時（created_at）はそのまま、本文を入れ替えて updated_at を付ける
+ * @param {{ original: string, text: string, now: Date }} input original は今のファイルの中身
+ */
+export function editMemoFile({ original, text, now }) {
+  const memo = parseMemoFile(original);
+  if (!memo) throw new AppError(["このメモは形が違うため、アプリでは書き直せません"]);
+  const body = String(text ?? "").replace(/\r\n?/g, "\n").trim();
+  if (body === "") throw new AppError(["メモが空です。消したいときは、中身を残したまま「やめる」を押してください"]);
+  if (body.length > MEMO_MAX) throw new AppError([`メモが長すぎます（${body.length}文字。${MEMO_MAX.toLocaleString("ja-JP")}文字まで。2つに分けて保存してください）`]);
+  const head = [];
+  for (const line of String(original).replace(/\r\n?/g, "\n").split("\n")) {
+    if (!/^#\s*[a-z_]+:/.test(line)) break;
+    if (!/^#\s*updated_at:/.test(line)) head.push(line);
+  }
+  head.push(`# updated_at: ${toZonedIso(now)}`);
+  return `${head.join("\n")}\n\n${body}\n`;
+}
+
 /** ネタ帳のメモを読む。形が違えば null */
 export function parseMemoFile(text) {
   const head = {};
@@ -1461,7 +1480,7 @@ export function parseMemoFile(text) {
     else body.push(line);
   }
   if (head.kind !== "memo") return null;
-  return { created_at: head.created_at ?? "", text: body.join("\n").trim() };
+  return { created_at: head.created_at ?? "", updated_at: head.updated_at ?? "", text: body.join("\n").trim() };
 }
 
 /**
@@ -1692,9 +1711,9 @@ export function saveAllOrder(files) {
  * アプリの版。note-growth-app に反映するたびに日付（同じ日に2回目なら末尾に -2 など）を上げ、
  * APP_CHANGES にその版で変わったことを短く書く（sw.js の CACHE の番号も上げる）
  */
-export const APP_VERSION = "2026-12-15-2";
+export const APP_VERSION = "2026-12-18";
 export const APP_CHANGES = [
-  "シンプルに: タブを「記事・メモ・実績・設定」の4つにした（上位10件・データのタブ、下書きと投稿の予定、実績の手入力をなくした。保存してあったデータは残っている）",
+  "メモタブ: ネタ帳のメモを「書き直す」で直せるようにした（作った日時はそのまま、書き直した日時が付く）",
 ];
 
 /**
