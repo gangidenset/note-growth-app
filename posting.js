@@ -320,8 +320,8 @@ function thumbnailPromptDialog(title, coverPrompt = null) {
   };
   const style = el("select", {}, ...Object.entries(THUMB_STYLES).map(([k, v]) => el("option", { value: k }, v.label)));
   const side = el("select", {}, el("option", { value: "left" }, "左"), el("option", { value: "right" }, "右"), el("option", { value: "center" }, "中央"));
-  const mainF = field("一番大きい文字（空欄なら文字なしの背景だけ）", main.slice(0, 20));
-  const subF = field("2番目の文字（空欄可）", sub.slice(0, 30));
+  const mainF = field("一番大きい文字（空欄なら文字なしの背景だけ）", main, 2);
+  const subF = field("2番目の文字（空欄可）", sub, 2);
   const smallF = field("隅の小さな文字（空欄可。例: やってみた（汗））");
   const charF = field("人物（空欄なら型のおすすめ）", "", 2);
   const buddyF = field("相棒・マスコット（空欄可。例: 小さなロボット）");
@@ -339,6 +339,13 @@ function thumbnailPromptDialog(title, coverPrompt = null) {
     i.addEventListener("input", make);
     i.addEventListener("change", make);
   }
+  // 長いタイトルも全文が見えるように、文字の量に合わせて欄の高さを変える
+  const grow = (box) => {
+    box.style.height = "auto";
+    box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
+  };
+  const boxes = [mainF.input, subF.input, charF.input, itemsF.input];
+  for (const box of boxes) box.addEventListener("input", () => grow(box));
   const d = openDialog(
     el("h2", {}, "サムネイルのプロンプトを作る"),
     el("p", { class: "muted" }, "項目を埋めると、下にプロンプトができます。人物・相棒・色は、ほかの人の画像と似ないように自分で決めると、オリジナルになります。"),
@@ -354,5 +361,6 @@ function thumbnailPromptDialog(title, coverPrompt = null) {
     el("p", { class: "muted" }, "日本語の文字は崩れることがあります。崩れたら ChatGPT に作り直しを頼んでください。できた画像は、note の投稿画面で見出し画像に設定します。使う AI の利用規約で商用利用（有料記事の見出し）ができるかも確認してください。"),
     coverPromptBlock(coverPrompt),
   );
+  boxes.forEach(grow);
   make();
 }
