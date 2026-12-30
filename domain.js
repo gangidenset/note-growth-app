@@ -105,6 +105,12 @@ export function articleLength(markdown) {
   return { text, code };
 }
 
+/** タイトルを「主題」と「副題」に分ける（最初の「: 」または「：」で区切る） */
+export function splitTitle(title) {
+  const m = /^(.+?)\s*[:：]\s*(.+)$/.exec(title.trim());
+  return m ? { main: m[1], sub: m[2] } : { main: title.trim(), sub: "" };
+}
+
 /**
  * 見出し画像（サムネイル）用の、画像生成 AI に貼るプロンプトを組み立てる。
  * 見た目の型（style）と、文字・人物・相棒・小物・色を入れると、いつも同じ注意書き
@@ -1737,9 +1743,9 @@ export function saveAllOrder(files) {
  * アプリの版。note-growth-app に反映するたびに日付（同じ日に2回目なら末尾に -2 など）を上げ、
  * APP_CHANGES にその版で変わったことを短く書く（sw.js の CACHE の番号も上げる）
  */
-export const APP_VERSION = "2026-12-22";
+export const APP_VERSION = "2026-12-30";
 export const APP_CHANGES = [
-  "アプリのアイコンを丸い形にした（ホーム画面のアイコンは、一度ホーム画面から削除して追加し直すと変わります）",
+  "サムネイルはプロンプト作成だけにした（ボタンを押すと、すぐプロンプトの画面が開きます。アプリで画像を作る・保存する機能は外しました）",
 ];
 
 /**

@@ -1,7 +1,6 @@
-// 投稿モード（SNS のお知らせ・note への投稿の手順・有料記事のリンク・見出し画像）。
+// 投稿モード（SNS のお知らせ・note への投稿の手順・有料記事のリンク・サムネイルのプロンプト）。
 // （A-27 で app.js から分けた）
-import { articleWatchPaths, buildPaidLinkConfirmChange, resolveLinks, buildThumbnailPrompt, THUMB_STYLES, toNoteText, xAnnouncement, xIntentUrl, xWeightedLength, X_MAX_WEIGHTED, threadsIntentUrl, blueskyIntentUrl, graphemeLength, snsTooLong, noteHtml } from "./domain.js";
-import { drawCover, splitTitle } from "./cover.js";
+import { articleWatchPaths, buildPaidLinkConfirmChange, resolveLinks, buildThumbnailPrompt, THUMB_STYLES, splitTitle, toNoteText, xAnnouncement, xIntentUrl, xWeightedLength, X_MAX_WEIGHTED, threadsIntentUrl, blueskyIntentUrl, graphemeLength, snsTooLong, noteHtml } from "./domain.js";
 import { freeUrlDialog, hashtagsBlock, publishDialog, renderBody, savePublication } from "./articles.js";
 import { reload } from "./load.js";
 import { commitChange, readAudit, state } from "./state.js";
@@ -180,7 +179,7 @@ export function postingGuide(a) {
     ? step(1, "有料記事", done(m.published_url))
     : step(1, "有料記事を投稿する",
         el("div", { class: "big" }, `価格: ${m.price_jpy ?? "?"}円（有料）`),
-        paid && el("button", { class: "secondary", onclick: () => coverDialog(paid.title, "paid", `${m.id}-paid-cover.png`, a.coverPrompt?.paid) }, "見出し画像を作る"),
+        paid && el("button", { class: "secondary", onclick: () => thumbnailPromptDialog(paid.title, a.coverPrompt?.paid) }, "サムネイルのプロンプトを作る"),
         el("div", { class: "warn" }, "本文中の「＝＝＝＝＝ ここに note の有料ラインを入れる ＝＝＝＝＝」の行を消し、その位置に有料ラインを入れる（筆者紹介のすぐ下）"),
         paid && postButtons(paid, "有料記事"),
         el("p", { class: "muted" }, "本文を貼ったら → 画像を入れる（下の「記事の画像」）→ 有料ラインと価格を設定 → ハッシュタグを入れる → 公開"),
@@ -192,7 +191,7 @@ export function postingGuide(a) {
     ? step(2, "無料記事", done(m.free_url))
     : step(2, "無料記事を投稿する",
         el("div", { class: "big" }, "無料のまま公開"),
-        free && el("button", { class: "secondary", onclick: () => coverDialog(free.title, "free", `${m.id}-free-cover.png`, a.coverPrompt?.free) }, "見出し画像を作る"),
+        free && el("button", { class: "secondary", onclick: () => thumbnailPromptDialog(free.title, a.coverPrompt?.free) }, "サムネイルのプロンプトを作る"),
         linkWarn(free),
         free && postButtons(free, "無料記事"),
         hashtagsBlock(a.hashtags, "free"),
@@ -209,8 +208,8 @@ export function postingGuide(a) {
   );
 
   const coverRow = (m.published_url || m.free_url) && el("div", { class: "row" },
-    paid && el("button", { class: "secondary", onclick: () => coverDialog(paid.title, "paid", `${m.id}-paid-cover.png`, a.coverPrompt?.paid) }, "有料記事の見出し画像"),
-    free && el("button", { class: "secondary", onclick: () => coverDialog(free.title, "free", `${m.id}-free-cover.png`, a.coverPrompt?.free) }, "無料記事の見出し画像"),
+    paid && el("button", { class: "secondary", onclick: () => thumbnailPromptDialog(paid.title, a.coverPrompt?.paid) }, "有料記事のサムネイルのプロンプト"),
+    free && el("button", { class: "secondary", onclick: () => thumbnailPromptDialog(free.title, a.coverPrompt?.free) }, "無料記事のサムネイルのプロンプト"),
   );
 
   if (a.freeOnly) {
@@ -219,7 +218,7 @@ export function postingGuide(a) {
       ? step(1, "無料記事", done(m.published_url))
       : step(1, "無料記事を投稿する",
           el("div", { class: "big" }, m.format === "membership" ? "メンバーシップ限定で公開（note の公開設定で「メンバーシップ」を選ぶ）" : "無料のまま公開（この記事は無料記事だけ）"),
-          free && el("button", { class: "secondary", onclick: () => coverDialog(free.title, "free", `${m.id}-free-cover.png`, a.coverPrompt?.free) }, "見出し画像を作る"),
+          free && el("button", { class: "secondary", onclick: () => thumbnailPromptDialog(free.title, a.coverPrompt?.free) }, "サムネイルのプロンプトを作る"),
           linkWarn(free),
           free && postButtons(free, "無料記事"),
           el("p", { class: "muted" }, "本文を貼ったら → 画像を入れる（下の「記事の画像」）→ ハッシュタグを入れる → 公開"),
@@ -295,25 +294,24 @@ function paidLinkDialog(a) {
   });
 }
 
-/** 見出し画像（1280×670）を作って保存する。文字は編集できる */
 const CHATGPT_URL = "https://chatgpt.com/";
 
-/** 見出し画像のプロンプト（cover-prompt.json の paid / free）。ChatGPT などの画像生成 AI に貼って背景を作る */
+/** 見出し画像のプロンプト（cover-prompt.json の paid / free）。文字なしの背景用 */
 function coverPromptBlock(item) {
   if (!item || typeof item.prompt !== "string") return null;
   return el("details", { class: "hashtags" },
-    el("summary", {}, "背景イラストのプロンプト（ChatGPT などに貼る）"),
+    el("summary", {}, "この記事用に用意したプロンプト（文字なしの背景）"),
     el("pre", { class: "body" }, item.prompt),
     el("div", { class: "row" },
       el("button", { class: "secondary", onclick: () => copy(item.prompt, "プロンプト") }, "プロンプトをコピー"),
       el("a", { class: "button secondary", href: CHATGPT_URL, target: "_blank", rel: "noopener" }, "ChatGPT を開く"),
     ),
-    el("p", { class: "muted" }, `できた画像を保存して、下の「背景画像を選ぶ」で読み込みます。文字は${item.text_side === "right" ? "右" : item.text_side === "center" ? "中央" : "左"}側に重ねる想定です。使う AI の利用規約で、商用利用（有料記事の見出し）ができるか確認してください。`),
+    el("p", { class: "muted" }, `文字の入らない画像になります（${item.text_side === "right" ? "右" : item.text_side === "center" ? "中央" : "左"}側が余白）。文字入りにするときは、上の「できたプロンプト」を使ってください。`),
   );
 }
 
-/** サムネイル用のプロンプトを、項目を埋めて作る（ChatGPT などに貼る） */
-function thumbnailPromptDialog(title) {
+/** サムネイル用のプロンプトを、項目を埋めて作る（ChatGPT などに貼る）。画像はアプリでは作らない（2026-12-30 オーナー指示） */
+function thumbnailPromptDialog(title, coverPrompt = null) {
   const { main, sub } = splitTitle(title);
   const field = (label, value = "", rows = 1) => {
     const input = rows > 1 ? el("textarea", { rows: String(rows) }) : el("input", { type: "text" });
@@ -353,85 +351,8 @@ function thumbnailPromptDialog(title) {
       el("a", { class: "button secondary", href: CHATGPT_URL, target: "_blank", rel: "noopener" }, "ChatGPT を開く"),
       el("button", { class: "secondary", onclick: () => d.close() }, "閉じる"),
     ),
-    el("p", { class: "muted" }, "日本語の文字は崩れることがあります。崩れたら作り直すか、文字を空欄にして背景だけ作り、「見出し画像を作る」でタイトルを重ねてください。使う AI の利用規約で商用利用（有料記事の見出し）ができるかも確認してください。"),
+    el("p", { class: "muted" }, "日本語の文字は崩れることがあります。崩れたら ChatGPT に作り直しを頼んでください。できた画像は、note の投稿画面で見出し画像に設定します。使う AI の利用規約で商用利用（有料記事の見出し）ができるかも確認してください。"),
+    coverPromptBlock(coverPrompt),
   );
   make();
-}
-
-function coverDialog(title, variant, filename, coverPrompt = null) {
-  const { main, sub } = splitTitle(title);
-  const mainIn = el("textarea", { rows: "2" });
-  mainIn.value = main;
-  const subIn = el("textarea", { rows: "2" });
-  subIn.value = sub;
-  const labelIn = el("input", { type: "text" });
-  labelIn.value = "";
-  const fileIn = el("input", { type: "file", accept: "image/*" });
-  const positionIn = el("select", {},
-    el("option", { value: "left" }, "左に文字"), el("option", { value: "right" }, "右に文字"), el("option", { value: "center" }, "中央に文字"));
-  positionIn.value = coverPrompt?.text_side ?? "left";
-  const fontIn = el("select", {}, el("option", { value: "mincho" }, "明朝体（雑誌風）"), el("option", { value: "gothic" }, "ゴシック体"));
-  let background = null;
-  const canvas = el("canvas", { class: "cover", role: "img", "aria-label": "見出し画像のできあがりの見本" });
-  const redraw = () =>
-    drawCover(canvas, {
-      main: mainIn.value.trim(), sub: subIn.value.trim(), label: labelIn.value.trim(), variant,
-      background, position: positionIn.value, font: fontIn.value,
-    });
-  for (const i of [mainIn, subIn, labelIn]) i.addEventListener("input", redraw);
-  for (const i of [positionIn, fontIn]) i.addEventListener("change", redraw);
-  fileIn.addEventListener("change", async () => {
-    const file = fileIn.files?.[0];
-    if (!file) return;
-    try {
-      background = await createImageBitmap(file);
-      redraw();
-    } catch {
-      notice("この画像は読み込めませんでした（PNG・JPG などを選んでください）");
-    }
-  });
-
-  const save = el("button", {}, "画像を保存");
-  save.addEventListener("click", () => {
-    canvas.toBlob(async (blob) => {
-      if (!blob) return notice("画像を作れませんでした");
-      const file = new File([blob], filename, { type: "image/png" });
-      // 共有シートが使える端末では、写真アプリなどに直接送れるようにする
-      if (navigator.canShare?.({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title: filename });
-          return;
-        } catch {
-          // 共有をやめた場合は下のダウンロードに切り替える
-        }
-      }
-      const a = el("a", { href: URL.createObjectURL(blob), download: filename });
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-    }, "image/png");
-  });
-
-  const d = openDialog(
-    el("h2", {}, variant === "paid" ? "見出し画像（有料記事）" : "見出し画像（無料記事）"),
-    canvas,
-    el("p", {}, "タイトル入りの画像ができています。", el("strong", {}, "このまま「画像を保存」でOK"), "です（ChatGPT は使わなくてよい）。"),
-    el("div", { class: "row" }, save, el("button", { class: "secondary", onclick: () => d.close() }, "閉じる")),
-    el("details", {},
-      el("summary", {}, "文字や見た目を変える（任意）"),
-      el("div", { class: "row" }, el("label", {}, "文字の位置", positionIn), el("label", {}, "文字の書体", fontIn)),
-      el("label", {}, "大きい文字", mainIn),
-      el("label", {}, "小さい文字（空欄可）", subIn),
-      el("label", {}, "上のラベル（空欄可）", labelIn),
-    ),
-    el("details", {},
-      el("summary", {}, "イラストの背景を使う（任意。ChatGPT などで作る）"),
-      coverPromptBlock(coverPrompt),
-      el("button", { class: "secondary", onclick: () => thumbnailPromptDialog(title) }, "サムネイルのプロンプトを自分で作る"),
-      el("label", {}, "背景画像を選ぶ（なしなら単色のデザイン）", fileIn),
-    ),
-    el("p", { class: "muted" }, "サイズは note 推奨の 1280×670px。保存した画像を、note の投稿画面で見出し画像に設定してください。顔写真やアカウント名など、身元がわかるものは入れないでください。"),
-  );
-  redraw();
 }
