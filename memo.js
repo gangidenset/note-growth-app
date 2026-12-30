@@ -330,6 +330,9 @@ export async function onMemoSave() {
     toast(ok ? "この端末に保存しました（ログインするとネタ帳に残せます）" : "保存できませんでした");
     return;
   }
+  const button = $("memo-save");
+  button.disabled = true;
+  toast("保存しています…", 60_000);
   try {
     const was = editing;
     if (was) {
@@ -349,7 +352,10 @@ export async function onMemoSave() {
     toast(was ? "メモを書き直しました" : "ネタ帳に保存しました");
     await reload();
   } catch (e) {
+    toast("保存できませんでした");
     notice(`保存できませんでした（この端末には残っています）:\n${errorText(e)}`);
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -376,6 +382,7 @@ export function onMemoRequest() {
   );
   ok.addEventListener("click", async () => {
     ok.disabled = true;
+    ok.textContent = "保存しています…";
     try {
       const now = new Date();
       const memoFile = !current ? null

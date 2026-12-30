@@ -2,7 +2,7 @@
 // （A-27 で app.js から分けた）
 import { articleWatchPaths, buildPaidLinkConfirmChange, resolveLinks, buildThumbnailPrompt, THUMB_STYLES, splitTitle, toNoteText, xAnnouncement, xIntentUrl, xWeightedLength, X_MAX_WEIGHTED, threadsIntentUrl, blueskyIntentUrl, graphemeLength, snsTooLong, noteHtml } from "./domain.js";
 import { freeUrlDialog, hashtagsBlock, publishDialog, renderBody, savePublication } from "./articles.js";
-import { reload } from "./load.js";
+import { runSave } from "./load.js";
 import { commitChange, readAudit, state } from "./state.js";
 import { $, copy, copyRich, el, errorText, notice, openDialog } from "./ui.js";
 
@@ -276,22 +276,17 @@ function paidLinkDialog(a) {
     el("p", {}, "note の無料記事に、有料記事のリンクを足して「更新する」まで済ませましたか？"),
     el("div", { class: "row" }, ok, el("button", { class: "secondary", onclick: () => d.close() }, "やめる")),
   );
-  ok.addEventListener("click", async () => {
-    ok.disabled = true;
-    try {
-      await commitChange({
-        message: `${m.id} の無料記事に有料記事のリンクを足したことを記録（アプリ）`,
-        watch: articleWatchPaths(m.id),
-        build: async (base) => buildPaidLinkConfirmChange({ meta: m, auditText: await readAudit(base), now: new Date() }),
-      });
-      d.close();
-      await reload();
-      notice(`記録しました（${m.id}）`, true);
-    } catch (e) {
-      d.close();
-      notice(`記録できませんでした:\n${errorText(e)}`);
-    }
-  });
+  ok.addEventListener("click", () => runSave({
+    busy: "記録しています…",
+    done: "リンクを足したことを記録しました",
+    detail: m.title || m.id,
+    failed: "記録できませんでした",
+    save: () => commitChange({
+      message: `${m.id} の無料記事に有料記事のリンクを足したことを記録（アプリ）`,
+      watch: articleWatchPaths(m.id),
+      build: async (base) => buildPaidLinkConfirmChange({ meta: m, auditText: await readAudit(base), now: new Date() }),
+    }),
+  }));
 }
 
 const CHATGPT_URL = "https://chatgpt.com/";

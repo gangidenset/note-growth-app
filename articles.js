@@ -2,7 +2,7 @@
 // （A-27 で app.js から分けた）
 import { buildApprovalChange, buildFreeUrlChange, buildPublicationChange, articleWatchPaths, membershipStatus, MEMBERSHIP_PLAN_PATH, summarizeQa, buildFixRequest, fixRequestNames, paidLinkStatus, nextActions, articleLength, countPaywalls, LENGTH_GUIDE, imageRefs, listTreeDir, priceLabel, toNoteText, ARTICLE_GROUPS, markdownBlocks, inlineParts, filterArticles, defaultArticleGroup, formatLabel, saveAllOrder, SAVE_ALL_INTERVAL_MS } from "./domain.js";
 import { approvalDiffCard } from "./approval-diff.js";
-import { reload } from "./load.js";
+import { reload, runSave } from "./load.js";
 import { paidLinkCard, postingGuide, republishGuide, restyleGuide, xPostCard } from "./posting.js";
 import { commitChange, readAudit, state } from "./state.js";
 import { $, STATUS_LABEL, copy, el, errorText, notice, openDialog, showTab } from "./ui.js";
@@ -364,22 +364,18 @@ function approveDialog(a) {
     qaBlock(a.qa, false),
     el("div", { class: "row" }, ok, el("button", { class: "secondary", onclick: () => d.close() }, "やめる")),
   );
-  ok.addEventListener("click", async () => {
-    ok.disabled = true;
-    try {
-      await commitChange({
-        message: `${m.id} を承認（アプリ）`,
-        watch: articleWatchPaths(m.id),
-        build: async (base) => buildApprovalChange({ meta: m, free: a.free, paid: a.hashPaid, images: a.images, missingImages: a.missingImages, auditText: await readAudit(base), approver: state.settings.approver, now: new Date() }),
-      });
-      d.close();
-      await reload();
-      notice(`承認しました（${m.id}）。note に投稿したら「公開を記録する」を押してください`, true);
-    } catch (e) {
-      d.close();
-      notice(`承認できませんでした:\n${errorText(e)}`);
-    }
-  });
+  ok.addEventListener("click", () => runSave({
+    busy: "承認しています…",
+    done: "承認しました",
+    detail: m.title || m.id,
+    next: "次は note に投稿して、「公開を記録する」を押してください",
+    failed: "承認できませんでした",
+    save: () => commitChange({
+      message: `${m.id} を承認（アプリ）`,
+      watch: articleWatchPaths(m.id),
+      build: async (base) => buildApprovalChange({ meta: m, free: a.free, paid: a.hashPaid, images: a.images, missingImages: a.missingImages, auditText: await readAudit(base), approver: state.settings.approver, now: new Date() }),
+    }),
+  }));
 }
 
 export function publishDialog(a) {
@@ -394,10 +390,7 @@ export function publishDialog(a) {
     el("label", {}, a.freeOnly ? "記事のURL" : "有料記事のURL", url),
     el("div", { class: "row" }, ok, el("button", { class: "secondary", onclick: () => d.close() }, "やめる")),
   );
-  ok.addEventListener("click", () => {
-    ok.disabled = true;
-    savePublication(a, url.value, d);
-  });
+  ok.addEventListener("click", () => savePublication(a, url.value));
 }
 
 export function freeUrlDialog(a, presetUrl = "") {
@@ -411,39 +404,35 @@ export function freeUrlDialog(a, presetUrl = "") {
     el("label", {}, "note に投稿した無料記事のURL", url),
     el("div", { class: "row" }, ok, el("button", { class: "secondary", onclick: () => d.close() }, "やめる")),
   );
-  ok.addEventListener("click", () => saveFreeUrl(a, url.value, d));
+  ok.addEventListener("click", () => saveFreeUrl(a, url.value));
 }
 
-export async function saveFreeUrl(a, url, dialog) {
-  try {
-    await commitChange({
+export function saveFreeUrl(a, url) {
+  return runSave({
+    busy: "記録しています…",
+    done: "無料記事のURLを記録しました",
+    detail: a.meta.title || a.meta.id,
+    failed: "記録できませんでした",
+    save: () => commitChange({
       message: `${a.meta.id} の無料記事URLを記録（アプリ）`,
       watch: articleWatchPaths(a.meta.id),
       build: async (base) => buildFreeUrlChange({ meta: a.meta, url, auditText: await readAudit(base), now: new Date() }),
-    });
-    dialog?.close();
-    await reload();
-    notice(`無料記事のURLを記録しました（${a.meta.id}）`, true);
-  } catch (e) {
-    dialog?.close();
-    notice(`記録できませんでした:\n${errorText(e)}`);
-  }
+    }),
+  });
 }
 
-export async function savePublication(a, url, dialog) {
-  try {
-    await commitChange({
+export function savePublication(a, url) {
+  return runSave({
+    busy: "記録しています…",
+    done: `${a.freeOnly ? "記事" : "有料記事"}の公開を記録しました`,
+    detail: a.meta.title || a.meta.id,
+    failed: "記録できませんでした",
+    save: () => commitChange({
       message: `${a.meta.id} を公開（アプリ）`,
       watch: articleWatchPaths(a.meta.id),
       build: async (base) => buildPublicationChange({ meta: a.meta, free: a.free, paid: a.hashPaid, images: a.images, missingImages: a.missingImages, approval: a.approval, auditText: await readAudit(base), url, now: new Date() }),
-    });
-    dialog?.close();
-    await reload();
-    notice(`${a.freeOnly ? "記事" : "有料記事"}の公開を記録しました（${a.meta.id}）`, true);
-  } catch (e) {
-    dialog?.close();
-    notice(`記録できませんでした:\n${errorText(e)}`);
-  }
+    }),
+  });
 }
 
 /** 記事の修正依頼（A-20）。メモを data/requests/fix-<記事ID>-<日時>.txt に保存し、Claude Code への依頼文を出す。承認はしない */
@@ -464,6 +453,7 @@ function fixRequestDialog(a) {
   );
   ok.addEventListener("click", async () => {
     ok.disabled = true;
+    ok.textContent = "保存しています…";
     try {
       const req = buildFixRequest({ meta: m, memo: memo.value, now: new Date() });
       await commitChange({ message: `修正依頼: ${m.id}（アプリ）`, watch: [], build: async () => ({ files: [req] }) });

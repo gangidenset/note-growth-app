@@ -108,6 +108,16 @@ dialog {
   width: min(560px, calc(100vw - 32px)); border: 1px solid var(--border); border-radius: 12px;
   background: var(--card); color: var(--text); padding: 16px;
 }
+/* 承認・記録の「進行中 → 終わりました」（A-46） */
+.save-state { text-align: center; padding: 12px 0; }
+.save-state h2 { margin: 12px 0 8px; }
+.save-state button { min-width: 140px; margin-top: 8px; }
+.save-text { white-space: pre-wrap; word-break: break-word; text-align: left; }
+.save-mark { width: 64px; height: 64px; margin: 0 auto; border-radius: 50%; border: 3px solid currentColor; font-size: 2.2rem; line-height: 58px; font-weight: 700; }
+.save-state.ok .save-mark { color: var(--ok); }
+.save-state.ng .save-mark { color: var(--warn); }
+.spinner { width: 48px; height: 48px; margin: 0 auto; border-radius: 50%; border: 5px solid var(--border); border-top-color: var(--accent); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 code { font-size: 0.85em; }
 ul.plain { list-style: none; padding: 0; margin: 0; }

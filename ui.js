@@ -37,7 +37,7 @@ export function errorText(e) {
 
 /** 画面下に短く出すお知らせ（画面の位置を動かさない。コピーの完了など） */
 let toastTimer;
-export function toast(message) {
+export function toast(message, ms = 2000) {
   let t = document.querySelector(".toast");
   if (!t) {
     t = el("div", { class: "toast", role: "status" });
@@ -46,7 +46,7 @@ export function toast(message) {
   t.textContent = message;
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), 2000);
+  toastTimer = setTimeout(() => (t.hidden = true), ms);
 }
 
 export async function copy(text, label) {

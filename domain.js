@@ -1743,9 +1743,9 @@ export function saveAllOrder(files) {
  * アプリの版。note-growth-app に反映するたびに日付（同じ日に2回目なら末尾に -2 など）を上げ、
  * APP_CHANGES にその版で変わったことを短く書く（sw.js の CACHE の番号も上げる）
  */
-export const APP_VERSION = "2026-12-30-2";
+export const APP_VERSION = "2026-12-30-3";
 export const APP_CHANGES = [
-  "サムネイルのプロンプトで、長いタイトルが途中で切れないようにした（全文が入り、欄の高さも文字の量に合わせて広がります）",
+  "承認・公開の記録で、進行中と「終わりました」が画面の真ん中に大きく出るようにした（OK を押すまで消えません）",
 ];
 
 /**

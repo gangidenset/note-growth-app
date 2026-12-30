@@ -7,7 +7,7 @@ import { renderMemos } from "./memo.js";
 import { loadPerformance, renderPerformance } from "./performance.js";
 import { handleShared, peekPendingShare, takePendingShare } from "./share.js";
 import { cacheKey, connect, ensureBranch, state } from "./state.js";
-import { $, errorText, notice, showTab } from "./ui.js";
+import { $, el, errorText, notice, openDialog, showTab } from "./ui.js";
 
 // ---------- 読み込み ----------
 
@@ -101,10 +101,44 @@ export async function reload() {
     // note の「共有」で受け取った内容があれば、読み込めた今、記録の確認に進む
     const pending = takePendingShare();
     if (pending) handleShared(pending);
+    return true;
   } catch (e) {
     const offline = state.snapshot && cachedAt !== null
       ? `\n前回（${savedAtLabel(cachedAt)}）の内容を表示しています。承認や記録は、電波のあるところで ↻ を押して読み込み直してからにしてください`
       : "";
     notice(`読み込みに失敗しました: ${errorText(e)}${offline}${peekPendingShare() ? "\n共有された記事のURLは預かっています。右上の ↻ で読み込み直すと、続きから記録できます" : ""}`);
+    return false;
   }
+}
+
+/**
+ * 承認・記録を保存し、「進行中 → 終わりました／できませんでした」を画面の真ん中に出す（A-46）。
+ * 保存と画面の更新が両方済んでから「終わりました」にする。結果は OK を押すまで消えない
+ * @param {{ busy: string, done: string, detail: string, next?: string, failed: string, save: () => Promise<unknown> }} opts
+ */
+export async function runSave({ busy, done, detail, next, failed, save }) {
+  const step = el("p", { class: "muted" }, "GitHub に保存しています。このまま待ってください");
+  const box = el("div", { class: "save-state", role: "status" }, el("div", { class: "spinner", "aria-hidden": "true" }), el("h2", {}, busy), step);
+  const finish = (ok, title, ...body) => {
+    const close = el("button", {}, "OK");
+    const d = openDialog(el("div", { class: `save-state ${ok ? "ok" : "ng"}`, role: ok ? "status" : "alert" },
+      el("div", { class: "save-mark", "aria-hidden": "true" }, ok ? "✓" : "✕"),
+      el("h2", {}, title), ...body, close));
+    close.addEventListener("click", () => d.close());
+    close.focus();
+  };
+  openDialog(box);
+  try {
+    await save();
+  } catch (e) {
+    finish(false, failed, el("p", { class: "save-text" }, errorText(e)));
+    notice(`${failed}:\n${errorText(e)}`);
+    return;
+  }
+  step.textContent = "保存できました。画面を更新しています…";
+  const refreshed = await reload();
+  finish(true, done, el("p", {}, detail), next && el("p", { class: "muted" }, next),
+    !refreshed && el("p", { class: "warn" }, "保存は済んでいますが、画面の更新に失敗しました。右上の ↻ で読み込み直してください（もう一度押す必要はありません）"));
+  // 画面の更新に失敗したときは、その理由のお知らせを残す
+  if (refreshed) notice(`${done}（${detail}）`, true);
 }

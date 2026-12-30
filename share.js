@@ -81,7 +81,7 @@ function recordShared(shared, url, candidates) {
         el("div", { class: "title" }, a.meta.title),
         el("p", { class: "muted" }, "この記事は無料記事だけです。公開記録として保存します。"),
         el("div", { class: "row" },
-          el("button", { onclick: () => savePublication(a, url, d) }, "公開を記録する"),
+          el("button", { onclick: () => savePublication(a, url) }, "公開を記録する"),
           el("button", { class: "secondary", onclick: () => d.close() }, "やめる")),
       );
       return;
@@ -92,8 +92,8 @@ function recordShared(shared, url, candidates) {
     });
     const canPaid = a.meta.status === "approved" && !a.meta.published_url;
     const canFree = !a.meta.free_url;
-    const paidBtn = canPaid && el("button", { onclick: () => savePublication(a, url, d) }, kind === "paid" ? "有料記事として記録する（推定: 有料）" : "有料記事として記録する");
-    const freeBtn = canFree && el("button", { class: kind === "free" ? "" : "secondary", onclick: () => saveFreeUrl(a, url, d) }, kind === "free" ? "無料記事として記録する（推定: 無料）" : "無料記事として記録する");
+    const paidBtn = canPaid && el("button", { onclick: () => savePublication(a, url) }, kind === "paid" ? "有料記事として記録する（推定: 有料）" : "有料記事として記録する");
+    const freeBtn = canFree && el("button", { class: kind === "free" ? "" : "secondary", onclick: () => saveFreeUrl(a, url) }, kind === "free" ? "無料記事として記録する（推定: 無料）" : "無料記事として記録する");
     const d = openDialog(
       el("h2", {}, "共有された記事を記録"),
       el("div", { class: "meta" }, url),
