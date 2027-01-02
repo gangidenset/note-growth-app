@@ -4,3 +4,4 @@
 - このリポジトリは配信用のコピー。アプリの正本は非公開リポジトリ note-growth-team の `app/`。運用ルール（記事・調査・承認など）は note-growth-team の CLAUDE.md に従う。
 - `data/requests/…` の依頼など、データの作業は note-growth-team で行う。
 - 公開は Netlify（main へのプッシュで自動公開・無料枠あり）。枠切れで止まっていた間のプッシュは、再開しても自動では公開されない。Netlify の「Trigger deploy」か、main への新しいコミットで公開する（2026-12-15）。
+- 公開できたかは、公開中のサイトの `domain.js` の `APP_VERSION` を見て確かめる（main に入っただけでは公開とは限らない。2026-12-30-3 は main に入ったが公開されなかった）。
